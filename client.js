@@ -32,6 +32,11 @@ window.__ModuleLoader__.load({
         'status.ready': '就绪',
         'status.missing': '缺失',
         'status.refresh': '刷新状态',
+        'status.pythonMissing': '当前 Python 解释器缺少 {list}，翻译时会报「找不到模块」。\n点「安装缺少依赖」自动 pip 安装，或手动运行：{cmd} -m pip install {packages}',
+        'status.install': '安装缺少依赖',
+        'status.installing': '正在安装…',
+        'status.installDone': '已安装缺少的依赖：{list}',
+        'status.installFailed': '安装失败：{error}',
         'source.title': '要翻译的内容',
         'source.dirLabel': '目录',
         'source.dirPlaceholder': '例如 E:\\玲珑项目\\图纸',
@@ -139,6 +144,11 @@ window.__ModuleLoader__.load({
         'status.ready': 'ready',
         'status.missing': 'missing',
         'status.refresh': 'Refresh',
+        'status.pythonMissing': 'The Python interpreter is missing {list}, so translation fails with "module not found".\nClick "Install missing deps" to run pip for you, or run: {cmd} -m pip install {packages}',
+        'status.install': 'Install missing deps',
+        'status.installing': 'Installing…',
+        'status.installDone': 'Installed missing deps: {list}',
+        'status.installFailed': 'Install failed: {error}',
         'source.title': 'What to translate',
         'source.dirLabel': 'Folder',
         'source.dirPlaceholder': 'e.g. E:\\projects\\drawings',
@@ -446,6 +456,9 @@ window.__ModuleLoader__.load({
       var statusErrorState = useState('')
       var statusError = statusErrorState[0]
       var setStatusError = statusErrorState[1]
+      var installState = useState('')
+      var installMsg = installState[0]
+      var setInstallMsg = installState[1]
       var scanState = useState(null)
       var scan = scanState[0]
       var setScan = scanState[1]
@@ -504,6 +517,19 @@ window.__ModuleLoader__.load({
         })
         return function () { cancelled = true }
       }, [])
+
+      // One click installs whatever module the interpreter lost; the request can
+      // take a minute because pip downloads wheels, so the button reports state.
+      function installDeps() {
+        setInstallMsg('busy')
+        request('/python/install', { method: 'POST', body: {} }).then(function (data) {
+          if (data && data.status) setStatus(data.status)
+          var list = data && Array.isArray(data.installed) ? data.installed.join('、') : ''
+          setInstallMsg(list ? t('status.installDone', { list: list }) : '')
+        }).catch(function (err) {
+          setInstallMsg(t('status.installFailed', { error: err.message }))
+        })
+      }
 
       // One poller drives both the current-task card and the results list, and it
       // follows a running job even when the agent tool started it, so the panel
@@ -716,6 +742,9 @@ window.__ModuleLoader__.load({
       var running = Boolean(job && job.status === 'running')
       var translation = status && status.translation ? status.translation : null
       var engineReady = Boolean(status && status.python && status.python.ok)
+      var pythonInfo = status && status.python ? status.python : null
+      var pythonMissing = pythonInfo && Array.isArray(pythonInfo.missing) ? pythonInfo.missing : []
+      var pythonIncomplete = Boolean(pythonInfo && pythonInfo.ok && pythonInfo.complete === false)
       var lang = /^en/i.test(String(activeLocale || '')) ? 'en' : 'zh'
       var jobFiles = job && job.files ? job.files : []
       var doneFiles = jobFiles.filter(function (file) { return file.status === 'done' && file.output })
@@ -768,6 +797,22 @@ window.__ModuleLoader__.load({
               t('status.model') + ' · ' + (translation && translation.model ? translation.model : '—'))
           ),
           statusError ? h('div', { style: Object.assign({}, STYLES.subtitle, { color: COLORS.danger }) }, statusError) : null,
+          pythonIncomplete ? h('div', null,
+            h('div', { style: Object.assign({}, STYLES.subtitle, { color: COLORS.warning, whiteSpace: 'pre-line' }) },
+              t('status.pythonMissing', {
+                list: pythonMissing.join(lang === 'en' ? ', ' : '、'),
+                cmd: pythonInfo.path,
+                packages: pythonMissing.map(function (name) { return name === 'docx' ? 'python-docx' : name }).join(' '),
+              })),
+            h('button', {
+              style: Object.assign({}, STYLES.buttonSmall, { marginTop: 6 }),
+              disabled: installMsg === 'busy',
+              onClick: installDeps,
+            }, installMsg === 'busy' ? t('status.installing') : t('status.install'))
+          ) : null,
+          installMsg && installMsg !== 'busy'
+            ? h('div', { style: STYLES.subtitle }, installMsg)
+            : null,
           status && status.dwg && status.dwg.converter === false
             ? h('div', { style: Object.assign({}, STYLES.subtitle, { color: COLORS.warning }) }, 'DWG 转换器（dwg2dxf）未找到，DWG 将无法转换。')
             : null
