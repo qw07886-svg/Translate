@@ -52,8 +52,9 @@ Agent 也可以直接调用工具：
 
 ## 运行依赖
 
-- Python（默认使用 DSH 自带解释器 `~/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe`；可用 `DSH_DRAWING_PYTHON` 覆盖）
+- Python（自动挑选：优先 `DSH_DRAWING_PYTHON` / 插件配置，其次 DSH 自带解释器 `~/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe`，再退到系统 Python。启动时会对每个候选真正执行一次 `importlib.util.find_spec` 探测，**只有 pymupdf、ezdxf、python-docx 三个都能导入的解释器才会被选中**，不再单凭装了哪个包做打分）
   - `pymupdf`（PDF）、`ezdxf`（DWG/DXF + PDF 预览）、`python-docx`（Word）
+  - 如果选中的解释器缺包（典型场景：DSH 升级重装了运行时），开始翻译时会自动 `pip install` 缺的那个包并重试一次；面板顶部也会出现黄色提示条和「安装缺少依赖」按钮，装完无需重启
 - LibreDWG 命令行工具（`dwg2dxf.exe`、`dwgread.exe`）：放在 `bin/libredwg/`，未内置时回退到 `C:\Users\Administrator\dsh-dwg-tools\libredwg`
 - 宋体字体 `C:\Windows\Fonts\simsun.ttc`（缺失时依次回退 微软雅黑/黑体）
 - Tesseract OCR（**仅扫描版 PDF 需要**）：默认找 `C:\Program Files\Tesseract-OCR\tesseract.exe`，也可用环境变量 `TESSERACT_PATH` 指定或装进 PATH。至少需要 `chi_sim`、`eng` 两个语言包；装了 `srp`/`rus` 等西里尔语言包时会按页面脚本自动选用，扫描的外文合同才不会读成乱码。未安装时扫描版 PDF 会在日志里明确提示，而不是静默跳过
